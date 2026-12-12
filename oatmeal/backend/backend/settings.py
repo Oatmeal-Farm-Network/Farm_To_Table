@@ -1,15 +1,35 @@
+import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Base Directory
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+
+def _require(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise ImproperlyConfigured(f"Set {name} in the environment (never commit secrets).")
+    return value
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'your-secret-key'  # Change this in production
+SECRET_KEY = _require("DJANGO_SECRET_KEY")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = _env_bool("DJANGO_DEBUG", default=False)
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if h.strip()]
+if not DEBUG and not ALLOWED_HOSTS:
+    raise ImproperlyConfigured("Set DJANGO_ALLOWED_HOSTS when DJANGO_DEBUG is false.")
 
 # Application definition
 INSTALLED_APPS = [
@@ -56,17 +76,17 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'backend.wsgi.application'  # Change 'backend' if your project has a different name
 
-# Database configuration for Azure SQL
+# Database configuration for Azure SQL (all secrets from the environment)
 DATABASES = {
     'default': {
         'ENGINE': 'mssql',
-        'NAME': 'OatmealAILive',
-        'USER': 'Frosty',
-        'PASSWORD': 'Snowman31415926!',
-        'HOST': 'tcp:oatmealdbserver.database.windows.net',
-        'PORT': '1433',
+        'NAME': _require("AZURE_SQL_DATABASE"),
+        'USER': _require("AZURE_SQL_USER"),
+        'PASSWORD': _require("AZURE_SQL_PASSWORD"),
+        'HOST': _require("AZURE_SQL_HOST"),
+        'PORT': os.environ.get("AZURE_SQL_PORT", "1433").strip() or "1433",
         'OPTIONS': {
-            'driver': 'ODBC Driver 18 for SQL Server',
+            'driver': os.environ.get("AZURE_SQL_ODBC_DRIVER", "ODBC Driver 18 for SQL Server"),
             'Encrypt': True,
             'TrustServerCertificate': False,
             'connection_timeout': 30,
@@ -102,5 +122,10 @@ STATIC_URL = 'static/'
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# CORS (Cross-Origin Resource Sharing)
-CORS_ALLOW_ALL_ORIGINS = True  # Allow frontend access
+# CORS (Cross-Origin Resource Sharing) — allow-list only; never commit CORS_ALLOW_ALL_ORIGINS=True
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]

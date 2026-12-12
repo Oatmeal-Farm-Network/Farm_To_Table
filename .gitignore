@@ -1,0 +1,23 @@
+# Virtualenvs (never commit)
+venv/
+.venv/
+env/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.Python
+dist/
+build/
+
+# Local / IDE
+.DS_Store
+.idea/
+.vscode/
+*.sqlite3
